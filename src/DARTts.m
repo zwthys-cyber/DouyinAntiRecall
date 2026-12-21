@@ -227,6 +227,7 @@ void DARPromptFishVoiceID(UIViewController *presenter, void (^completion)(void))
 @property(nonatomic,strong) UILabel *statusLabel;
 @property(nonatomic,strong) UIButton *generateButton;
 @property(nonatomic,strong) UIButton *prepareButton;
+@property(nonatomic,strong) UIButton *prepareIMButton;
 @property(nonatomic,strong) NSURL *generatedFile;
 @property(nonatomic,strong) NSURLSessionDataTask *task;
 @property(nonatomic,strong) AVAudioPlayer *player;
@@ -269,15 +270,23 @@ void DARPromptFishVoiceID(UIViewController *presenter, void (^completion)(void))
     self.prepareButton.accessibilityIdentifier = @"DAR.tts.prepare";
     [self.prepareButton addTarget:self action:@selector(prepareForComment) forControlEvents:UIControlEventTouchUpInside];
 
+    self.prepareIMButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *prepareIMStyle = [UIButtonConfiguration borderedButtonConfiguration];
+    prepareIMStyle.title = @"用于下一条私信语音";
+    prepareIMStyle.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    self.prepareIMButton.configuration = prepareIMStyle;
+    self.prepareIMButton.accessibilityIdentifier = @"DAR.tts.prepareIM";
+    [self.prepareIMButton addTarget:self action:@selector(prepareForIM) forControlEvents:UIControlEventTouchUpInside];
+
     self.statusLabel = [UILabel new];
     self.statusLabel.font = [UIFont systemFontOfSize:14];
     self.statusLabel.textColor = UIColor.secondaryLabelColor;
     self.statusLabel.numberOfLines = 0;
     self.statusLabel.text = DARFishAPIKey().length
-        ? @"输入文字后生成，试听满意再用于下一条评论语音。生成音频会存进音频库的「奶绿语音」文件夹。"
+        ? @"输入文字后生成，试听满意再用于下一条评论或私信语音。生成音频会存进音频库的「奶绿语音」文件夹。"
         : @"还没有填写 Fish Audio API Key，点右上角「API Key」填写后就能生成。";
 
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[self.textView, self.countLabel, self.generateButton, self.prepareButton, self.statusLabel]];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[self.textView, self.countLabel, self.generateButton, self.prepareButton, self.prepareIMButton, self.statusLabel]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 14;
     stack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -290,6 +299,7 @@ void DARPromptFishVoiceID(UIViewController *presenter, void (^completion)(void))
         [self.textView.heightAnchor constraintEqualToConstant:150],
         [self.generateButton.heightAnchor constraintEqualToConstant:50],
         [self.prepareButton.heightAnchor constraintEqualToConstant:50],
+        [self.prepareIMButton.heightAnchor constraintEqualToConstant:50],
     ]];
     [self updateControls];
 }
@@ -310,6 +320,7 @@ void DARPromptFishVoiceID(UIViewController *presenter, void (^completion)(void))
     self.countLabel.textColor = length > DARTextToSpeechMaxCharacters ? UIColor.systemRedColor : UIColor.secondaryLabelColor;
     self.generateButton.enabled = !self.busy && length > 0 && length <= DARTextToSpeechMaxCharacters;
     self.prepareButton.enabled = !self.busy && self.generatedFile != nil;
+    self.prepareIMButton.enabled = !self.busy && self.generatedFile != nil;
     UIButtonConfiguration *style = self.generateButton.configuration;
     style.showsActivityIndicator = self.busy;
     self.generateButton.configuration = style;
@@ -335,8 +346,8 @@ void DARPromptFishVoiceID(UIViewController *presenter, void (^completion)(void))
         strongSelf.generatedFile = file;
         NSTimeInterval duration = CMTimeGetSeconds([AVURLAsset URLAssetWithURL:file options:nil].duration);
         strongSelf.statusLabel.text = isfinite(duration) && duration > 0
-            ? [NSString stringWithFormat:@"已生成（%.1f 秒）并存入音频库。试听满意后点「用于下一条评论语音」。", duration]
-            : @"已生成并存入音频库。试听满意后点「用于下一条评论语音」。";
+            ? [NSString stringWithFormat:@"已生成（%.1f 秒）并存入音频库。试听满意后点「用于下一条评论语音」或「用于下一条私信语音」。", duration]
+            : @"已生成并存入音频库。试听满意后点「用于下一条评论语音」或「用于下一条私信语音」。";
         NSError *playError;
         strongSelf.player = [[AVAudioPlayer alloc] initWithContentsOfURL:file error:&playError];
         strongSelf.player.delegate = strongSelf;
@@ -345,27 +356,34 @@ void DARPromptFishVoiceID(UIViewController *presenter, void (^completion)(void))
     });
     if (!self.task) { self.busy = NO; [self updateControls]; }
 }
-- (void)prepareForComment {
+- (void)prepareForComment { [self prepareForTarget:DARPendingTargetComment]; }
+- (void)prepareForIM { [self prepareForTarget:DARPendingTargetIM]; }
+- (void)prepareForTarget:(DARPendingTarget)target {
     if (self.busy || !self.generatedFile) return;
     [self.player stop];
-    BOOL enabledHere = !DAROptionEnabled(DAROptionCommentAudio);
-    if (enabledHere) DARSetOption(DAROptionCommentAudio, YES);
+    BOOL im = target == DARPendingTargetIM;
+    NSString *option = im ? DAROptionIMAudio : DAROptionCommentAudio;
+    BOOL enabledHere = !DAROptionEnabled(option);
+    if (enabledHere) DARSetOption(option, YES);
     NSTimeInterval duration = CMTimeGetSeconds([AVURLAsset URLAssetWithURL:self.generatedFile options:nil].duration);
-    NSTimeInterval maxDuration = isfinite(duration) && duration > 29.5 ? 29.5 : 0;
+    NSTimeInterval maxDuration = !im && isfinite(duration) && duration > 29.5 ? 29.5 : 0;
     self.busy = YES;
-    self.statusLabel.text = @"正在准备评论语音…";
+    self.statusLabel.text = im ? @"正在准备私信语音…" : @"正在准备评论语音…";
     [self updateControls];
     __weak typeof(self) weakSelf = self;
-    [DARAudioLibrary.shared prepareFile:self.generatedFile maxDuration:maxDuration useFileDuration:YES completion:^(NSError *error) {
+    [DARAudioLibrary.shared prepareFile:self.generatedFile maxDuration:maxDuration useFileDuration:YES target:target completion:^(NSError *error) {
         DARTtsController *strongSelf = weakSelf;
         if (!strongSelf) return;
         strongSelf.busy = NO;
         [strongSelf updateControls];
         if (error) { strongSelf.statusLabel.text = error.localizedDescription; return; }
-        NSString *message = [NSString stringWithFormat:@"%@返回评论区，按住原生语音按钮约 1 秒松开，就会发出这条奶绿语音。仅替换下一次评论语音，5 分钟内有效。",
-            enabledHere ? @"已自动开启「评论区发送库内音频」。\n" : @""];
+        NSString *message = im
+            ? [NSString stringWithFormat:@"%@返回私信聊天，按住原生语音按钮约 1 秒松开，就会发出这条奶绿语音。仅替换下一次私信语音，5 分钟内有效。",
+                enabledHere ? @"已自动开启「私信发送库内音频」。\n" : @""]
+            : [NSString stringWithFormat:@"%@返回评论区，按住原生语音按钮约 1 秒松开，就会发出这条奶绿语音。仅替换下一次评论语音，5 分钟内有效。",
+                enabledHere ? @"已自动开启「评论区发送库内音频」。\n" : @""];
         strongSelf.statusLabel.text = message;
-        UIAlertController *ready = [UIAlertController alertControllerWithTitle:@"评论语音已准备" message:message preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *ready = [UIAlertController alertControllerWithTitle:im ? @"私信语音已准备" : @"评论语音已准备" message:message preferredStyle:UIAlertControllerStyleAlert];
         [ready addAction:[UIAlertAction actionWithTitle:@"完成" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             if (strongSelf.navigationController.presentingViewController) [strongSelf.navigationController dismissViewControllerAnimated:YES completion:nil];
             else [strongSelf.navigationController popToRootViewControllerAnimated:YES];

@@ -4,6 +4,7 @@ FOUNDATION_EXPORT NSString *const DAROptionBadge;
 FOUNDATION_EXPORT NSString *const DAROptionIP;
 FOUNDATION_EXPORT NSString *const DAROptionAudioLibrary;
 FOUNDATION_EXPORT NSString *const DAROptionCommentAudio;
+FOUNDATION_EXPORT NSString *const DAROptionIMAudio;
 FOUNDATION_EXPORT NSString *const DAROptionImages;
 FOUNDATION_EXPORT NSString *const DAROptionCommentImages;
 FOUNDATION_EXPORT NSString *const DAROptionManualAudioDuration;

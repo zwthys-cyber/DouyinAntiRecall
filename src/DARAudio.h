@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <AVFoundation/AVFoundation.h>
 FOUNDATION_EXPORT NSString *DARAudioExtensionForDownload(NSURL *url, NSString *MIMEType);
+typedef NS_ENUM(NSInteger, DARPendingTarget) { DARPendingTargetComment, DARPendingTargetIM };
 @interface DARAudioLibrary : NSObject
 + (instancetype)shared;
 - (instancetype)initWithDirectory:(NSURL *)directory;
@@ -19,6 +20,9 @@ FOUNDATION_EXPORT NSString *DARAudioExtensionForDownload(NSURL *url, NSString *M
 - (void)prepareFile:(NSURL *)file completion:(void(^)(NSError *error))completion;
 - (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration completion:(void(^)(NSError *error))completion;
 - (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration useFileDuration:(BOOL)useFileDuration completion:(void(^)(NSError *error))completion;
+- (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration useFileDuration:(BOOL)useFileDuration target:(DARPendingTarget)target completion:(void(^)(NSError *error))completion;
+- (BOOL)armedForTarget:(DARPendingTarget)target;
 - (void)cancelPending;
 - (BOOL)replaceCommentRecording:(NSURL *)recording error:(NSError **)error;
+- (BOOL)replaceRecording:(NSURL *)recording forTarget:(DARPendingTarget)target error:(NSError **)error;
 @end

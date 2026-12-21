@@ -385,7 +385,7 @@ static void TestSettingsIPMenus(void) {
     FCheck(DARAugmentSettingsSections(sections,settings).count==1,@"settings entry is not duplicated");
     UITableViewController *plugin=[[NSClassFromString(@"DARSettingsController") alloc] init];[plugin loadViewIfNeeded];
     FCheck([plugin numberOfSectionsInTableView:plugin.tableView]==5,@"plugin settings groups cover features and login diagnostics");
-    NSArray *rowCounts=@[@2,@1,@7,@2,@2];
+    NSArray *rowCounts=@[@2,@1,@8,@2,@2];
     for(NSUInteger section=0;section<5;section++)FCheck([plugin tableView:plugin.tableView numberOfRowsInSection:section]==[rowCounts[section] integerValue],@"settings includes all individual switches and audio-library entry");
     UITableViewCell *diagnostics=[plugin tableView:plugin.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:4]];
     FCheck([diagnostics.textLabel.text isEqual:@"查看登录诊断"] && diagnostics.accessoryType==UITableViewCellAccessoryDisclosureIndicator,@"login diagnostics remain accessible through plugin settings");
@@ -592,10 +592,11 @@ static void TestTextToSpeech(void) {
     UITextView *textView=DARGet(tts,@"textView");
     UIButton *generate=DARGet(tts,@"generateButton");
     UIButton *prepare=DARGet(tts,@"prepareButton");
-    FCheck(textView && generate && prepare && !generate.enabled && !prepare.enabled,@"TTS page starts with generation and comment preparation disabled");
+    UIButton *prepareIM=DARGet(tts,@"prepareIMButton");
+    FCheck(textView && generate && prepare && prepareIM && !generate.enabled && !prepare.enabled && !prepareIM.enabled,@"TTS page starts with generation and comment/IM preparation disabled");
     textView.text=@"你好呀";
     [(id<UITextViewDelegate>)tts textViewDidChange:textView];
-    FCheck(generate.enabled && !prepare.enabled,@"entering text enables generation but not comment preparation before audio exists");
+    FCheck(generate.enabled && !prepare.enabled && !prepareIM.enabled,@"entering text enables generation but not comment/IM preparation before audio exists");
 }
 static void RunFeatureTestsWithEntry(void(^completion)(void)) {
     FCheck(DAROptionEnabled(DAROptionManualAudioDuration),@"manual comment duration is enabled by default");

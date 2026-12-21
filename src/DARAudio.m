@@ -1,5 +1,5 @@
 // The library/one-shot preparation flow is adapted from the MIT Aweme reference.
-// Hooks are limited to comment recording/upload APIs observed in AwemeCore 41.2.0.
+// Hooks are limited to comment/IM recording APIs observed in AwemeCore 41.6.0.
 #import "DARAudio.h"
 #import "DARFeatures.h"
 #import "DARRuntime.h"
@@ -22,6 +22,7 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
     NSMutableDictionary *_replacedFiles;
     NSTimeInterval _duration;
     BOOL _pendingUsesFileDuration;
+    DARPendingTarget _pendingTarget;
     NSUInteger _generation;
     id _optionObserver;
 }
@@ -40,7 +41,7 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
         [NSFileManager.defaultManager createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:NULL];
         __weak typeof(self) weak=self;
         _optionObserver=[NSNotificationCenter.defaultCenter addObserverForName:DAROptionsDidChange object:nil queue:nil usingBlock:^(__unused NSNotification *n){
-            if(!DAROptionEnabled(DAROptionCommentAudio))[weak cancelPending];
+            if(!DAROptionEnabled(DAROptionCommentAudio) && !DAROptionEnabled(DAROptionIMAudio))[weak cancelPending];
         }];
     } return self;
 }
@@ -152,7 +153,9 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
         dispatch_async(dispatch_get_main_queue(),^{ completion(error); });
     }] resume];
 }
-- (BOOL)armed { @synchronized(self) { return _pending && _expires.timeIntervalSinceNow>0 && DAROptionEnabled(DAROptionCommentAudio); } }
+static NSString *DAROptionForTarget(DARPendingTarget target) { return target==DARPendingTargetIM ? DAROptionIMAudio : DAROptionCommentAudio; }
+- (BOOL)armedForTarget:(DARPendingTarget)target { @synchronized(self) { return _pending && _pendingTarget==target && _expires.timeIntervalSinceNow>0 && DAROptionEnabled(DAROptionForTarget(target)); } }
+- (BOOL)armed { return [self armedForTarget:_pendingTarget]; }
 - (NSTimeInterval)preparedDuration { @synchronized(self) { return _duration; } }
 - (BOOL)preparedUsesFileDuration { @synchronized(self) { return _pendingUsesFileDuration; } }
 - (void)cancelPending {
@@ -165,8 +168,11 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
     [self prepareFile:file maxDuration:maxDuration useFileDuration:maxDuration>0 completion:completion];
 }
 - (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration useFileDuration:(BOOL)useFileDuration completion:(void(^)(NSError *))completion {
+    [self prepareFile:file maxDuration:maxDuration useFileDuration:useFileDuration target:DARPendingTargetComment completion:completion];
+}
+- (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration useFileDuration:(BOOL)useFileDuration target:(DARPendingTarget)target completion:(void(^)(NSError *))completion {
     if(!isfinite(maxDuration)||maxDuration<0){completion(DARError(@"无效的音频裁剪时长"));return;}
-    if(!DAROptionEnabled(DAROptionCommentAudio) || ![self contains:file]) { completion(DARError(@"请先开启评论音频发送，并选择音频库中的文件")); return; }
+    if(!DAROptionEnabled(DAROptionForTarget(target)) || ![self contains:file]) { completion(DARError(target==DARPendingTargetIM?@"请先开启私信音频发送，并选择音频库中的文件":@"请先开启评论音频发送，并选择音频库中的文件")); return; }
     [self cancelPending]; __block NSUInteger generation; @synchronized(self){generation=_generation;_pendingSource=file;}
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
         AVURLAsset *asset=[AVURLAsset URLAssetWithURL:file options:nil];
@@ -184,8 +190,8 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
             NSTimeInterval actual=error?0:CMTimeGetSeconds([AVURLAsset URLAssetWithURL:output options:nil].duration);
             if(!error && (!isfinite(actual)||actual<=0))error=DARError(@"转换后的音频时长无效");
             @synchronized(self) {
-                if(generation!=self->_generation || !DAROptionEnabled(DAROptionCommentAudio))error=DARError(@"已取消待发送音频");
-                if(!error) { self->_pending=output; self->_duration=actual; self->_pendingUsesFileDuration=useFileDuration; self->_armedAt=[NSDate date]; self->_expires=[NSDate dateWithTimeIntervalSinceNow:300]; }
+                if(generation!=self->_generation || !DAROptionEnabled(DAROptionForTarget(target)))error=DARError(@"已取消待发送音频");
+                if(!error) { self->_pending=output; self->_duration=actual; self->_pendingUsesFileDuration=useFileDuration; self->_pendingTarget=target; self->_armedAt=[NSDate date]; self->_expires=[NSDate dateWithTimeIntervalSinceNow:300]; }
                 else [NSFileManager.defaultManager removeItemAtURL:output error:NULL];
             }
             dispatch_async(dispatch_get_main_queue(),^{completion(error);});
@@ -193,8 +199,11 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
     });
 }
 - (BOOL)replaceCommentRecording:(NSURL *)recording error:(NSError **)error {
+    return [self replaceRecording:recording forTarget:DARPendingTargetComment error:error];
+}
+- (BOOL)replaceRecording:(NSURL *)recording forTarget:(DARPendingTarget)target error:(NSError **)error {
     @synchronized(self) {
-        if(!self.armed)return NO;
+        if(![self armedForTarget:target])return NO;
         NSString *path=recording.URLByResolvingSymlinksInPath.path;
         NSString *home=[NSURL fileURLWithPath:NSHomeDirectory()].URLByResolvingSymlinksInPath.path;
         NSNumber *regular; [recording getResourceValue:&regular forKey:NSURLIsRegularFileKey error:NULL];
@@ -219,7 +228,7 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
     }
 }
 @end
-static IMP DAROriginalCommentFinish, DAROriginalCommentUpload, DAROriginalModernCommentUploader;
+static IMP DAROriginalCommentFinish, DAROriginalCommentUpload, DAROriginalModernCommentUploader, DAROriginalIMFinish, DAROriginalIMSend;
 static void DARCommentFinish(id self,SEL selector,id recorder,BOOL success,id error) {
     if(success && !error && !DARNumber(recorder,@"hasCancelled") && DAROptionEnabled(DAROptionCommentAudio)) {
         DARAudioLibrary *library=DARAudioLibrary.shared; NSTimeInterval duration=library.preparedDuration;
@@ -259,10 +268,29 @@ static id DARModernCommentUploader(id self,SEL selector,id input) {
     }
     return ((id(*)(id,SEL,id))DAROriginalModernCommentUploader)(self,selector,input);
 }
+static void DARIMFinish(id self,SEL selector,id recorder,BOOL success,NSInteger action,id error) {
+    if(success && !error && DAROptionEnabled(DAROptionIMAudio)) {
+        DARAudioLibrary *library=DARAudioLibrary.shared; NSTimeInterval duration=library.preparedDuration;
+        NSURL *url=DARGet(recorder,@"url");
+        if([url isKindOfClass:NSURL.class] && [library replaceRecording:url forTarget:DARPendingTargetIM error:NULL])
+            DARPutNumber(recorder,@"setCurrentTime:",duration);
+    }
+    ((void(*)(id,SEL,id,BOOL,NSInteger,id))DAROriginalIMFinish)(self,selector,recorder,success,action,error);
+}
+static void DARIMSend(id self,SEL selector,NSString *path,id recorder) {
+    if(DAROptionEnabled(DAROptionIMAudio) && [path isKindOfClass:NSString.class]) {
+        DARAudioLibrary *library=DARAudioLibrary.shared; NSTimeInterval duration=library.preparedDuration;
+        if([library replaceRecording:[NSURL fileURLWithPath:path] forTarget:DARPendingTargetIM error:NULL] && recorder)
+            DARPutNumber(recorder,@"setCurrentTime:",duration);
+    }
+    ((void(*)(id,SEL,id,id))DAROriginalIMSend)(self,selector,path,recorder);
+}
 BOOL DARInstallAudioHooks(void) {
     BOOL a=DARHook(NSClassFromString(@"AWECommentAudioRecorderController"),@"audioRecorderDidFinishRecording:success:error:",(IMP)DARCommentFinish,&DAROriginalCommentFinish,"v",5);
     BOOL b=DARHook(NSClassFromString(@"AWECommentAudioUploadManager"),@"startUploadAudioWithFilePath:",(IMP)DARCommentUpload,&DAROriginalCommentUpload,"v",3);
     BOOL c=DARHook(NSClassFromString(@"_TtC31AWECommentMediaManagerSwiftImpl27CommentMediaUploaderManager"),@"audioUploader:",(IMP)DARModernCommentUploader,&DAROriginalModernCommentUploader,"@",3);
-    return a&&b&&c;
+    BOOL d=DARHook(NSClassFromString(@"AWEIMAudioRecordController"),@"audioRecorderDidFinishRecording:success:action:error:",(IMP)DARIMFinish,&DAROriginalIMFinish,"v",6);
+    BOOL e=DARHook(NSClassFromString(@"AWEIMAudioRecordController"),@"sendRecordMessageIfNeededWithFilePath:audioRecorder:",(IMP)DARIMSend,&DAROriginalIMSend,"v",4);
+    return a&&b&&c&&d&&e;
 }
 #pragma clang diagnostic pop

@@ -4,6 +4,7 @@ NSString *const DAROptionBadge = @"DAR.badge";
 NSString *const DAROptionIP = @"DAR.ipLocation";
 NSString *const DAROptionAudioLibrary = @"DAR.audioLibrary";
 NSString *const DAROptionCommentAudio = @"DAR.commentAudio";
+NSString *const DAROptionIMAudio = @"DAR.imAudio";
 NSString *const DAROptionImages = @"DAR.originalImages";
 NSString *const DAROptionCommentImages = @"DAR.commentImages";
 NSString *const DAROptionManualAudioDuration = @"DAR.manualAudioDuration";
@@ -15,7 +16,7 @@ BOOL DAROptionEnabled(NSString *key) {
 }
 void DARSetOption(NSString *key, BOOL enabled) {
     if (![@[DAROptionAntiRecall, DAROptionBadge, DAROptionIP, DAROptionAudioLibrary,
-            DAROptionCommentAudio, DAROptionImages, DAROptionCommentImages, DAROptionManualAudioDuration] containsObject:key]) return;
+            DAROptionCommentAudio, DAROptionIMAudio, DAROptionImages, DAROptionCommentImages, DAROptionManualAudioDuration] containsObject:key]) return;
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:key];
     [[NSNotificationCenter defaultCenter] postNotificationName:DAROptionsDidChange
                                                       object:nil userInfo:@{@"key": key}];
