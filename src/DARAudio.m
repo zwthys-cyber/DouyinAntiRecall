@@ -162,6 +162,9 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
     [self prepareFile:file maxDuration:0 completion:completion];
 }
 - (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration completion:(void(^)(NSError *))completion {
+    [self prepareFile:file maxDuration:maxDuration useFileDuration:maxDuration>0 completion:completion];
+}
+- (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration useFileDuration:(BOOL)useFileDuration completion:(void(^)(NSError *))completion {
     if(!isfinite(maxDuration)||maxDuration<0){completion(DARError(@"无效的音频裁剪时长"));return;}
     if(!DAROptionEnabled(DAROptionCommentAudio) || ![self contains:file]) { completion(DARError(@"请先开启评论音频发送，并选择音频库中的文件")); return; }
     [self cancelPending]; __block NSUInteger generation; @synchronized(self){generation=_generation;_pendingSource=file;}
@@ -182,7 +185,7 @@ NSString *DARAudioExtensionForDownload(NSURL *url,NSString *MIMEType) {
             if(!error && (!isfinite(actual)||actual<=0))error=DARError(@"转换后的音频时长无效");
             @synchronized(self) {
                 if(generation!=self->_generation || !DAROptionEnabled(DAROptionCommentAudio))error=DARError(@"已取消待发送音频");
-                if(!error) { self->_pending=output; self->_duration=actual; self->_pendingUsesFileDuration=maxDuration>0; self->_armedAt=[NSDate date]; self->_expires=[NSDate dateWithTimeIntervalSinceNow:300]; }
+                if(!error) { self->_pending=output; self->_duration=actual; self->_pendingUsesFileDuration=useFileDuration; self->_armedAt=[NSDate date]; self->_expires=[NSDate dateWithTimeIntervalSinceNow:300]; }
                 else [NSFileManager.defaultManager removeItemAtURL:output error:NULL];
             }
             dispatch_async(dispatch_get_main_queue(),^{completion(error);});

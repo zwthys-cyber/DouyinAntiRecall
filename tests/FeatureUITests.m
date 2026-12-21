@@ -5,6 +5,7 @@
 #import "PhotoFixture.h"
 #import "DAROptions.h"
 #import "DARAudio.h"
+#import "DARTts.h"
 #import "DARRuntime.h"
 #import <CoreMedia/CoreMedia.h>
 #import <ImageIO/ImageIO.h>
@@ -384,7 +385,7 @@ static void TestSettingsIPMenus(void) {
     FCheck(DARAugmentSettingsSections(sections,settings).count==1,@"settings entry is not duplicated");
     UITableViewController *plugin=[[NSClassFromString(@"DARSettingsController") alloc] init];[plugin loadViewIfNeeded];
     FCheck([plugin numberOfSectionsInTableView:plugin.tableView]==5,@"plugin settings groups cover features and login diagnostics");
-    NSArray *rowCounts=@[@2,@1,@4,@2,@2];
+    NSArray *rowCounts=@[@2,@1,@7,@2,@2];
     for(NSUInteger section=0;section<5;section++)FCheck([plugin tableView:plugin.tableView numberOfRowsInSection:section]==[rowCounts[section] integerValue],@"settings includes all individual switches and audio-library entry");
     UITableViewCell *diagnostics=[plugin tableView:plugin.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:4]];
     FCheck([diagnostics.textLabel.text isEqual:@"查看登录诊断"] && diagnostics.accessoryType==UITableViewCellAccessoryDisclosureIndicator,@"login diagnostics remain accessible through plugin settings");
@@ -476,8 +477,15 @@ static void TestManualAudioDuration(void(^completion)(void)) {
                 NSTimeInterval clipped=CMTimeGetSeconds([AVURLAsset URLAssetWithURL:recording options:nil].duration);
                 FCheck(fabs(clipped-29.5)<0.1 && fabs(controller.observedDuration-clipped)<0.01 && !DARAudioLibrary.shared.preparedUsesFileDuration,@"compatibility send uses the clipped duration even when manual duration is enabled and clears one-shot state");
                 FCheck([[NSData dataWithContentsOfURL:source] isEqual:sourceBytes] && CMTimeGetSeconds([AVURLAsset URLAssetWithURL:file options:nil].duration)>31.9,@"compatibility trimming preserves both original and imported full-length audio");
-                [DARAudioLibrary.shared removeFile:file error:NULL];[NSFileManager.defaultManager removeItemAtURL:directory error:NULL];
-                DARSetOption(DAROptionCommentAudio,NO);completion();
+                [DARAudioLibrary.shared prepareFile:file maxDuration:0 useFileDuration:YES completion:^(NSError *ttsError){
+                    FCheck(!ttsError && DARAudioLibrary.shared.preparedUsesFileDuration && DARAudioLibrary.shared.preparedDuration>31.9,@"explicit file-duration preparation keeps the full audio and its measured duration");
+                    [sourceBytes writeToURL:recording atomically:YES];
+                    recorder.currentTime=1.25;
+                    [controller audioRecorderDidFinishRecording:recorder success:YES error:nil];
+                    FCheck(controller.observedDuration>31.9,@"file-duration preparation overrides the manual duration field for generated speech");
+                    [DARAudioLibrary.shared removeFile:file error:NULL];[NSFileManager.defaultManager removeItemAtURL:directory error:NULL];
+                    DARSetOption(DAROptionCommentAudio,NO);completion();
+                }];
             }];
         }];
     }];
@@ -545,7 +553,8 @@ static void TestAudioRowControls(NSURL *imported, NSURL *fixture, void(^completi
     UITableViewCell *busy=[controller.tableView.dataSource tableView:controller.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
     UIButton *busySend=((UIStackView *)busy.accessoryView).arrangedSubviews[1];
     FCheck(!busySend.enabled && busySend.configuration.showsActivityIndicator,@"preparing row shows a spinner and prevents duplicate taps");
-    UIBarButtonItem *cancel=controller.toolbarItems.firstObject;
+    UIBarButtonItem *cancel=nil;for(UIBarButtonItem *item in controller.toolbarItems)if([item.title isEqual:@"取消待发送"])cancel=item;
+    FCheck(cancel!=nil,@"audio assistant toolbar keeps the cancel-pending action");
     [UIApplication.sharedApplication sendAction:cancel.action to:cancel.target from:cancel forEvent:nil];
     FCheck(!DARGet(controller,@"preparingFile") && !DARAudioLibrary.shared.armed,@"cancel clears row busy and pending audio states");
     [send sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -554,11 +563,46 @@ static void TestAudioRowControls(NSURL *imported, NSURL *fixture, void(^completi
         [DARAudioLibrary.shared removeFile:other error:NULL];completion(error);
     });
 }
+static void TestTextToSpeech(void) {
+    NSError *error;
+    NSURLRequest *request=DARFishTTSRequest(@" 你好，我是奶绿 ",@"test-key",DARDefaultFishVoiceID,&error);
+    FCheck(request && !error && [request.URL.absoluteString isEqual:@"https://api.fish.audio/v1/tts"] && [request.HTTPMethod isEqual:@"POST"],@"Fish TTS request targets the documented endpoint");
+    FCheck([[request valueForHTTPHeaderField:@"Authorization"] isEqual:@"Bearer test-key"] && [[request valueForHTTPHeaderField:@"model"] isEqual:@"s3-pro-free"] && [[request valueForHTTPHeaderField:@"Content-Type"] isEqual:@"application/json"],@"Fish TTS request carries the user key and free engine header");
+    NSDictionary *body=[NSJSONSerialization JSONObjectWithData:request.HTTPBody options:0 error:NULL];
+    FCheck([body[@"text"] isEqual:@"你好，我是奶绿"] && [body[@"reference_id"] isEqual:DARDefaultFishVoiceID] && [body[@"format"] isEqual:@"mp3"] && [body[@"language"] isEqual:@"zh-CN"],@"Fish TTS body selects the 明前奶绿 voice model as MP3");
+    FCheck(!DARFishTTSRequest(@"  ",@"test-key",DARDefaultFishVoiceID,&error) && error,@"empty TTS text is rejected before any request");
+    NSString *longText=[@"" stringByPaddingToLength:DARTextToSpeechMaxCharacters+1 withString:@"好" startingAtIndex:0];
+    FCheck(!DARFishTTSRequest(longText,@"test-key",DARDefaultFishVoiceID,&error) && error,@"over-length TTS text is rejected instead of silently truncated");
+    FCheck(!DARFishTTSRequest(@"你好",@" ",DARDefaultFishVoiceID,&error) && error,@"missing Fish API key is rejected before any request");
+    FCheck(!DARFishTTSRequest(@"你好",@"test-key",@"bad voice!",&error) && error,@"invalid voice model ID is rejected before any request");
+    FCheck([DARFishTTSErrorForStatus(401).localizedDescription containsString:@"API Key"] && [DARFishTTSErrorForStatus(402).localizedDescription containsString:@"免费额度"] && [DARFishTTSErrorForStatus(429).localizedDescription containsString:@"太频繁"],@"Fish TTS failures map to actionable Chinese messages");
+    DARSetFishVoiceID(nil);
+    FCheck([DARFishVoiceID() isEqual:DARDefaultFishVoiceID],@"voice model defaults to 明前奶绿");
+    FCheck(DARSetFishVoiceID(@"custom-voice_1") && [DARFishVoiceID() isEqual:@"custom-voice_1"],@"custom voice model ID persists");
+    FCheck(!DARSetFishVoiceID(@"bad voice!") && [DARFishVoiceID() isEqual:@"custom-voice_1"],@"invalid voice model ID does not replace the saved one");
+    DARSetFishVoiceID(nil);
+    FCheck([DARFishVoiceID() isEqual:DARDefaultFishVoiceID],@"voice model resets to 明前奶绿");
+    DARSetFishAPIKey(nil);
+    FCheck(DARFishAPIKey()==nil,@"Fish API key starts unset");
+    FCheck(DARSetFishAPIKey(@" test-key ") && [DARFishAPIKey() isEqual:@"test-key"],@"Fish API key round-trips through the Keychain trimmed");
+    DARSetFishAPIKey(nil);
+    FCheck(DARFishAPIKey()==nil,@"Fish API key clears from the Keychain");
+    UIViewController *tts=[[NSClassFromString(@"DARTtsController") alloc] init];
+    [tts loadViewIfNeeded];
+    UITextView *textView=DARGet(tts,@"textView");
+    UIButton *generate=DARGet(tts,@"generateButton");
+    UIButton *prepare=DARGet(tts,@"prepareButton");
+    FCheck(textView && generate && prepare && !generate.enabled && !prepare.enabled,@"TTS page starts with generation and comment preparation disabled");
+    textView.text=@"你好呀";
+    [(id<UITextViewDelegate>)tts textViewDidChange:textView];
+    FCheck(generate.enabled && !prepare.enabled,@"entering text enables generation but not comment preparation before audio exists");
+}
 static void RunFeatureTestsWithEntry(void(^completion)(void)) {
     FCheck(DAROptionEnabled(DAROptionManualAudioDuration),@"manual comment duration is enabled by default");
     DARRunPushBindingTests();
     DARRunNotificationTests();
     TestSettingsIPMenus();
+    TestTextToSpeech();
     TestLoginDiagnostics();
     FCheck(FindLoginDiagnosticsButton()==nil,@"login errors do not create an overlay over host controls");
     DARSetOption(DAROptionManualAudioDuration,NO);

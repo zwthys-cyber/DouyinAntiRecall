@@ -3,6 +3,7 @@
 FOUNDATION_EXPORT BOOL DARInstallFeatures(void);
 FOUNDATION_EXPORT void DAROpenSettings(UIViewController *presenter);
 FOUNDATION_EXPORT void DAROpenAudioLibrary(UIViewController *presenter);
+FOUNDATION_EXPORT void DAROpenTextToSpeech(UIViewController *presenter);
 FOUNDATION_EXPORT UIViewController *DARTopController(void);
 FOUNDATION_EXPORT void DARToast(NSString *message);
 FOUNDATION_EXPORT NSString *DARLocationForModel(id model);

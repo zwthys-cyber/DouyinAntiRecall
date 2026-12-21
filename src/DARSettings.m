@@ -3,6 +3,7 @@
 #import "DARNotifications.h"
 #import "DARPushBinding.h"
 #import "DARAudio.h"
+#import "DARTts.h"
 #import "DAROptions.h"
 #import "DARRuntime.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -79,7 +80,8 @@ void DARToast(NSString *message) {
     self.navigationItem.rightBarButtonItems=@[folder,import,self.editButtonItem];
     if([self.currentDirectory isEqual:DARAudioLibrary.shared.directory])self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
     self.deleteSelectedButton=[[UIBarButtonItem alloc] initWithTitle:@"删除所选 (0)" style:UIBarButtonItemStylePlain target:self action:@selector(deleteSelected)];self.deleteSelectedButton.tintColor=UIColor.systemRedColor;self.deleteSelectedButton.enabled=NO;
-    self.toolbarItems=@[[[UIBarButtonItem alloc] initWithTitle:@"取消待发送音频" style:UIBarButtonItemStylePlain target:self action:@selector(cancelAudio)],[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil],self.deleteSelectedButton];
+    UIBarButtonItem *tts=[[UIBarButtonItem alloc] initWithTitle:@"奶绿语音" style:UIBarButtonItemStylePlain target:self action:@selector(openTextToSpeech)];tts.accessibilityIdentifier=@"DAR.tts.open";
+    self.toolbarItems=@[tts,[[UIBarButtonItem alloc] initWithTitle:@"取消待发送" style:UIBarButtonItemStylePlain target:self action:@selector(cancelAudio)],[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil],self.deleteSelectedButton];
     self.searchBar=[[UISearchBar alloc] initWithFrame:CGRectMake(0,0,320,56)];self.searchBar.placeholder=@"搜索音频文件";self.searchBar.delegate=self;self.searchBar.searchBarStyle=UISearchBarStyleMinimal;self.searchBar.accessibilityIdentifier=@"DAR.audio.search";
     self.tableView.tableHeaderView=self.searchBar;
     self.tableView.allowsMultipleSelectionDuringEditing=YES;self.tableView.rowHeight=72;
@@ -124,6 +126,7 @@ void DARToast(NSString *message) {
 }
 
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)openTextToSpeech { DAROpenTextToSpeech(self); }
 - (void)cancelAudio {
     self.prepareGeneration++; self.preparingFile=nil; self.navigationItem.prompt=nil;
     [DARAudioLibrary.shared cancelPending]; DARToast(@"已取消待发送音频"); [self reload];
@@ -308,23 +311,27 @@ void DAROpenAudioLibrary(UIViewController *presenter) {
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
 - (NSArray *)rows { return @[
     @[@[@"消息防撤回",DAROptionAntiRecall],@[@"显示已撤回标记",DAROptionBadge]],
     @[@[@"显示 IP 属地",DAROptionIP]],
-    @[@[@"视频音频入库",DAROptionAudioLibrary],@[@"评论区发送库内音频",DAROptionCommentAudio],@[@"评论时长跟随手动录音",DAROptionManualAudioDuration],@[@"打开音频助手",@"library"]],
+    @[@[@"视频音频入库",DAROptionAudioLibrary],@[@"评论区发送库内音频",DAROptionCommentAudio],@[@"评论时长跟随手动录音",DAROptionManualAudioDuration],@[@"打开音频助手",@"library"],
+      @[@"奶绿语音（文字转语音）",@"tts"],
+      @[DARFishAPIKey().length?@"Fish Audio API Key（已设置）":@"Fish Audio API Key（未设置）",@"fishkey"],
+      @[[DARFishVoiceID() isEqual:DARDefaultFishVoiceID]?@"音色模型（明前奶绿）":@"音色模型（自定义）",@"fishvoice"]],
     @[@[@"无水印保存图文",DAROptionImages],@[@"评论图片无水印",DAROptionCommentImages]],
     @[@[@"查看登录诊断",@"diagnostics"],@[@"消息通知修复",@"notifications"]]]; }
 - (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return self.rows.count; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return [self.rows[section] count]; }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"消息",@"视频信息",@"音频",@"图片",@"诊断"][section]; }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return @[@"防撤回处理之后收到的消息；关闭标记会立即隐藏灰色标签。",@"在视频时间旁显示 IP 属地。切换后可滑到下一条视频查看。",@"长按视频可将音乐入库。音频库支持导入、试听、删除和准备下一条评论语音；待发送音频仅使用一次。默认评论时长跟随手动录音，音频内容保留原时长、不截断。",@"长按图文视频，选择保存当前原图或整组图片。使用服务端原图链接，有有效拍摄日期时按该日期存入相册；缺失时使用系统默认时间。评论图片开关让原生保存使用原图地址；图片像素本身已有水印无法移除。需允许添加到相册。",@"消息通知修复可申请权限、重新发起推送注册、测试本地提醒；不保证重签身份的远程消息能送达。登录诊断仅保留最近 16 条错误码和处理路径，重启清空。诊断入口位于本设置页，不显示悬浮按钮。\nv0.2.13 · 适配抖音 41.2.0（412021）"][section];
+    return @[@"防撤回处理之后收到的消息；关闭标记会立即隐藏灰色标签。",@"在视频时间旁显示 IP 属地。切换后可滑到下一条视频查看。",@"长按视频可将音乐入库。音频库支持导入、试听、删除和准备下一条评论语音；待发送音频仅使用一次。默认评论时长跟随手动录音，音频内容保留原时长、不截断。奶绿语音用 Fish Audio「明前奶绿」音色把文字转成语音发送到评论区，需要填写自己的 API Key（只存本机 Keychain，文字只发送给 api.fish.audio）。",@"长按图文视频，选择保存当前原图或整组图片。使用服务端原图链接，有有效拍摄日期时按该日期存入相册；缺失时使用系统默认时间。评论图片开关让原生保存使用原图地址；图片像素本身已有水印无法移除。需允许添加到相册。",@"消息通知修复可申请权限、重新发起推送注册、测试本地提醒；不保证重签身份的远程消息能送达。登录诊断仅保留最近 16 条错误码和处理路径，重启清空。诊断入口位于本设置页，不显示悬浮按钮。\nv0.2.14 · 适配抖音 41.2.0（412021）"][section];
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:@"option"];
     if(!cell)cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"option"];
     NSArray *row=self.rows[indexPath.section][indexPath.row]; cell.textLabel.text=row[0];
-    if([row[1] isEqual:@"library"] || [row[1] isEqual:@"diagnostics"] || [row[1] isEqual:@"notifications"]) {cell.accessoryView=nil;cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;cell.selectionStyle=UITableViewCellSelectionStyleDefault;}
+    if([row[1] isEqual:@"library"] || [row[1] isEqual:@"tts"] || [row[1] isEqual:@"fishkey"] || [row[1] isEqual:@"fishvoice"] || [row[1] isEqual:@"diagnostics"] || [row[1] isEqual:@"notifications"]) {cell.accessoryView=nil;cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;cell.selectionStyle=UITableViewCellSelectionStyleDefault;}
     else {
         cell.accessoryType=UITableViewCellAccessoryNone; cell.selectionStyle=UITableViewCellSelectionStyleNone;
         UISwitch *toggle=[UISwitch new]; toggle.accessibilityIdentifier=row[1]; toggle.on=DAROptionEnabled(row[1]);
@@ -335,6 +342,9 @@ void DAROpenAudioLibrary(UIViewController *presenter) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"library"])DAROpenAudioLibrary(self);
+    else if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"tts"])DAROpenTextToSpeech(self);
+    else if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"fishkey"]){__weak typeof(self) weakSelf=self;DARPromptFishAPIKey(self,^{[weakSelf.tableView reloadData];});}
+    else if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"fishvoice"]){__weak typeof(self) weakSelf=self;DARPromptFishVoiceID(self,^{[weakSelf.tableView reloadData];});}
     else if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"diagnostics"])DAROpenLoginDiagnostics(self);
     else if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"notifications"])DAROpenNotificationRepair(self);
 }

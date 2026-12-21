@@ -18,6 +18,7 @@ FOUNDATION_EXPORT NSString *DARAudioExtensionForDownload(NSURL *url, NSString *M
 - (BOOL)removeFile:(NSURL *)file error:(NSError **)error;
 - (void)prepareFile:(NSURL *)file completion:(void(^)(NSError *error))completion;
 - (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration completion:(void(^)(NSError *error))completion;
+- (void)prepareFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration useFileDuration:(BOOL)useFileDuration completion:(void(^)(NSError *error))completion;
 - (void)cancelPending;
 - (BOOL)replaceCommentRecording:(NSURL *)recording error:(NSError **)error;
 @end
