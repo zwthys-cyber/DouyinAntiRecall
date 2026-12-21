@@ -449,8 +449,7 @@ static void DAROpenTextToSpeechForTarget(UIViewController *presenter, DARPending
 static IMP DAROriginalIMConversationAppear;
 static void DARIMConversationAppear(UIViewController *self, SEL selector, BOOL animated) {
     ((void (*)(id, SEL, BOOL))DAROriginalIMConversationAppear)(self, selector, animated);
-    if (!DAROptionEnabled(DAROptionIMAudio)) return;
-    if ([self.view viewWithTag:0x444152]) return;
+    if ([self.view viewWithTag:0x444152]) { [self.view bringSubviewToFront:[self.view viewWithTag:0x444152]]; return; }
     DARIMEntryButton *button = [DARIMEntryButton buttonWithType:UIButtonTypeSystem];
     button.tag = 0x444152;
     UIButtonConfiguration *style = [UIButtonConfiguration filledButtonConfiguration];
@@ -465,7 +464,7 @@ static void DARIMConversationAppear(UIViewController *self, SEL selector, BOOL a
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
         [button.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
-        [button.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-110],
+        [button.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-190],
         [button.widthAnchor constraintEqualToConstant:64],
         [button.heightAnchor constraintEqualToConstant:36],
     ]];
