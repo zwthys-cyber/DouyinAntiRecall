@@ -11,7 +11,7 @@
 #endif
 #include <string.h>
 
-// Deliberately scoped to the metadata in AwemeCore 41.2.0 / 412021.
+// Deliberately scoped to the metadata in AwemeCore 41.6.0 / 416027.
 // No Substrate, libhooker, writable code pages, network requests, or database patches.
 static void (*DAROriginalApply)(id, SEL, id);
 static os_log_t DARLog;
@@ -163,7 +163,7 @@ static BOOL DARInstall(void) {
     DAROriginalApply = (void (*)(id, SEL, id))previous;
     if (!class_addMethod(cls, selector, (IMP)DARApply, method_getTypeEncoding(method)))
         method_setImplementation(method, (IMP)DARApply);
-    os_log_info(DARLog, "Installed Douyin 41.2.0 message conversion hook");
+    os_log_info(DARLog, "Installed Douyin 41.6.0 message conversion hook");
     return YES;
 }
 #ifdef DAR_TESTING
@@ -177,8 +177,8 @@ __attribute__((constructor)) static void DARInitialize(void) {
         NSBundle *bundle = NSBundle.mainBundle;
         if (![bundle.bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"]) return;
         DARLog = os_log_create("local.douyin.antirecall", "plugin");
-        BOOL compatible=[[bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] isEqualToString:@"41.2.0"] &&
-            [[bundle objectForInfoDictionaryKey:@"CFBundleVersion"] isEqualToString:@"412021"];
+        BOOL compatible=[[bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] isEqualToString:@"41.6.0"] &&
+            [[bundle objectForInfoDictionaryKey:@"CFBundleVersion"] isEqualToString:@"416027"];
         DARStartLoginDiagnostics(compatible);
         if (!compatible) {
             os_log_error(DARLog, "Unsupported Douyin build; hook disabled");

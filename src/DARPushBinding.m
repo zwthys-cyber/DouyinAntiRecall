@@ -39,8 +39,8 @@ static BOOL DARPushHostCompatible(void) {
 #else
     NSBundle *bundle=NSBundle.mainBundle;
     return [bundle.bundleIdentifier isEqual:@"com.ss.iphone.ugc.Aweme"] &&
-        [[bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] isEqual:@"41.2.0"] &&
-        [[bundle objectForInfoDictionaryKey:@"CFBundleVersion"] isEqual:@"412021"];
+        [[bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] isEqual:@"41.6.0"] &&
+        [[bundle objectForInfoDictionaryKey:@"CFBundleVersion"] isEqual:@"416027"];
 #endif
 }
 BOOL DARInstallPushBindingObservers(void) {
