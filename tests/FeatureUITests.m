@@ -195,6 +195,25 @@ static UIButton *FindLoginDiagnosticsButton(void) {
     self.calls++; self.observedDuration=recorder.currentTime;self.observedData=[NSData dataWithContentsOfURL:recorder.url];
 }
 @end
+@interface AWEIMAudioRecordController : NSObject
+@property NSInteger calls;
+@property double observedDuration;
+@property(strong)NSData *observedData;
+- (void)audioRecorderDidFinishRecording:(id)recorder success:(BOOL)success action:(NSInteger)action error:(id)error;
+- (void)sendRecordMessageIfNeededWithFilePath:(NSString *)path audioRecorder:(id)recorder;
+@end
+@implementation AWEIMAudioRecordController
+- (void)audioRecorderDidFinishRecording:(FeatureRecorder *)recorder success:(__unused BOOL)success action:(__unused NSInteger)action error:(__unused id)error {
+    self.calls++; self.observedDuration=recorder.currentTime;self.observedData=[NSData dataWithContentsOfURL:recorder.url];
+}
+- (void)sendRecordMessageIfNeededWithFilePath:(NSString *)path audioRecorder:(FeatureRecorder *)recorder {
+    self.calls++; self.observedDuration=recorder.currentTime;self.observedData=[NSData dataWithContentsOfFile:path];
+}
+@end
+@interface AWEIMConversationViewController : UIViewController
+@end
+@implementation AWEIMConversationViewController
+@end
 @interface AWECommentAudioUploadManager : NSObject
 @property NSInteger calls;
 @property(strong)NSData *observedData;
@@ -662,6 +681,18 @@ static void RunFeatureTestsWithEntry(void(^completion)(void)) {
                 id result=((id(*)(id,SEL,id))objc_msgSend)(manager,NSSelectorFromString(@"audioUploader:"),input);
                 FCheck(input.currentTime>1.9 && input.currentTime<2.1 && input.duration==(NSInteger)floor(input.currentTime*1000.0),@"modern comment audio model uses integer milliseconds for duration and seconds for currentTime");
                 FCheck(result==input && ModernUploadCalls==1 && ![ModernUploadData isEqual:before] && !library.armed,@"modern comment uploader replaces audio and preserves the native return object");
+            DARSetOption(DAROptionIMAudio,YES);
+            [library prepareFile:imported maxDuration:0 useFileDuration:YES target:DARPendingTargetIM completion:^(NSError *imError){
+                FCheck(!imError && [library armedForTarget:DARPendingTargetIM] && ![library armedForTarget:DARPendingTargetComment],@"IM preparation arms only the IM target");
+                [before writeToURL:recording atomically:YES];
+                [controller audioRecorderDidFinishRecording:recorder success:YES error:nil];
+                FCheck([library armedForTarget:DARPendingTargetIM],@"comment recording does not consume IM pending audio");
+                AWEIMAudioRecordController *imController=[AWEIMAudioRecordController new];
+                recorder.currentTime=1;
+                [imController audioRecorderDidFinishRecording:recorder success:YES action:0 error:nil];
+                FCheck(imController.calls==1 && ![imController.observedData isEqual:before] && imController.observedDuration>1.9,@"IM finish callback receives prepared audio with actual duration");
+                FCheck(!library.armed,@"IM replacement consumes pending audio once");
+                DARSetOption(DAROptionIMAudio,NO);
             [library prepareFile:imported completion:^(NSError *thirdError){
                 FCheck(!thirdError && library.armed,@"pending state is observable before switching off");
                 DARSetOption(DAROptionCommentAudio,NO);FCheck(!library.armed,@"turning comment audio off cancels pending replacement immediately");
@@ -673,6 +704,7 @@ static void RunFeatureTestsWithEntry(void(^completion)(void)) {
                     TestManualAudioDuration(^{TestImageSavePipeline(^{FCheck(FindLoginDiagnosticsButton()==nil,@"diagnostic overlay stays absent throughout app interactions");completion();});});
                 }];
                 DARSetOption(DAROptionCommentAudio,NO);
+            }];
             }];
             }];
         }];
