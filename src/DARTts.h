@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 
 // Fish Audio text-to-speech with the 明前奶绿 voice model. The API key is the
-// user's own, stored in the Keychain, and is only sent to api.fish.audio.
+// user's own, stored on device (Keychain first), and is only sent to api.fish.audio.
 FOUNDATION_EXPORT NSString *const DARDefaultFishVoiceID;
 FOUNDATION_EXPORT NSUInteger const DARTextToSpeechMaxCharacters;
 

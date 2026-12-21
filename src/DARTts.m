@@ -21,6 +21,15 @@ static NSString *DARTrimmed(NSString *value) {
     return [value isKindOfClass:NSString.class] ? [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : @"";
 }
 
+// The Keychain is the primary store. Some signing setups give the host app no
+// usable keychain access group (the simulator test app is one), so fall back
+// to a complete-protection file inside the host app's own sandbox rather than
+// losing the key or storing it in plain defaults.
+static NSURL *DARFishKeyFileURL(void) {
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    return [[support URLByAppendingPathComponent:@"DouyinAntiRecall" isDirectory:YES]
+            URLByAppendingPathComponent:@"fish-api-key"];
+}
 NSString *DARFishAPIKey(void) {
     NSDictionary *query = @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
                             (__bridge id)kSecAttrService:DARFishKeychainService,
@@ -29,11 +38,16 @@ NSString *DARFishAPIKey(void) {
                             (__bridge id)kSecMatchLimit:(__bridge id)kSecMatchLimitOne};
     CFTypeRef result = NULL;
     OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
-    if (status != errSecSuccess || !result) return nil;
-    NSData *data = CFBridgingRelease(result);
-    if (![data isKindOfClass:NSData.class] || !data.length) return nil;
-    NSString *key = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-    return DARTrimmed(key).length ? DARTrimmed(key) : nil;
+    if (status == errSecSuccess && result) {
+        NSData *data = CFBridgingRelease(result);
+        if ([data isKindOfClass:NSData.class] && data.length) {
+            NSString *key = DARTrimmed([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]);
+            if (key.length) return key;
+        }
+    }
+    NSString *stored = [NSString stringWithContentsOfURL:DARFishKeyFileURL() encoding:NSUTF8StringEncoding error:NULL];
+    NSString *key = DARTrimmed(stored);
+    return key.length ? key : nil;
 }
 BOOL DARSetFishAPIKey(NSString *key) {
     NSString *trimmed = DARTrimmed(key);
@@ -41,11 +55,19 @@ BOOL DARSetFishAPIKey(NSString *key) {
                                (__bridge id)kSecAttrService:DARFishKeychainService,
                                (__bridge id)kSecAttrAccount:DARFishKeychainAccount};
     SecItemDelete((__bridge CFDictionaryRef)identity);
+    NSURL *file = DARFishKeyFileURL();
+    [NSFileManager.defaultManager removeItemAtURL:file error:NULL];
     if (!trimmed.length) return YES;
     NSMutableDictionary *item = [identity mutableCopy];
     item[(__bridge id)kSecValueData] = [trimmed dataUsingEncoding:NSUTF8StringEncoding];
     item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-    return SecItemAdd((__bridge CFDictionaryRef)item, NULL) == errSecSuccess;
+    if (SecItemAdd((__bridge CFDictionaryRef)item, NULL) == errSecSuccess) return YES;
+    [NSFileManager.defaultManager createDirectoryAtURL:file.URLByDeletingLastPathComponent
+                           withIntermediateDirectories:YES attributes:nil error:NULL];
+    NSData *data = [trimmed dataUsingEncoding:NSUTF8StringEncoding];
+    if (![data writeToURL:file options:NSDataWritingAtomic | NSDataWritingFileProtectionComplete error:NULL]) return NO;
+    [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file.path error:NULL];
+    return YES;
 }
 BOOL DARFishVoiceIDIsValid(NSString *voiceID) {
     NSString *trimmed = DARTrimmed(voiceID);
@@ -157,7 +179,7 @@ void DARPromptFishAPIKey(UIViewController *presenter, void (^completion)(void)) 
     if (!presenter) return;
     BOOL hasKey = DARFishAPIKey().length > 0;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Fish Audio API Key"
-        message:@"在 fish.audio 登录后，进入开发者页面创建 API Key，再粘贴到这里。Key 只保存在本机 Keychain，只会发送给 api.fish.audio，不会写入仓库或聊天记录。"
+        message:@"在 fish.audio 登录后，进入开发者页面创建 API Key，再粘贴到这里。Key 只保存在本机（优先 Keychain），只会发送给 api.fish.audio，不会写入仓库或聊天记录。"
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = hasKey ? @"已保存，输入新 Key 可替换" : @"粘贴 API Key";
@@ -168,7 +190,7 @@ void DARPromptFishAPIKey(UIViewController *presenter, void (^completion)(void)) 
     [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         NSString *key = DARTrimmed(alert.textFields.firstObject.text);
         if (!key.length) { DARToast(@"没有输入 API Key"); return; }
-        DARToast(DARSetFishAPIKey(key) ? @"API Key 已保存到 Keychain" : @"API Key 保存失败，请重试");
+        DARToast(DARSetFishAPIKey(key) ? @"API Key 已保存到本机" : @"API Key 保存失败，请重试");
         if (completion) completion();
     }]];
     if (hasKey) [alert addAction:[UIAlertAction actionWithTitle:@"清除已保存的 Key" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {

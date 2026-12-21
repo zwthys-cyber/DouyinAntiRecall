@@ -584,9 +584,9 @@ static void TestTextToSpeech(void) {
     FCheck([DARFishVoiceID() isEqual:DARDefaultFishVoiceID],@"voice model resets to 明前奶绿");
     DARSetFishAPIKey(nil);
     FCheck(DARFishAPIKey()==nil,@"Fish API key starts unset");
-    FCheck(DARSetFishAPIKey(@" test-key ") && [DARFishAPIKey() isEqual:@"test-key"],@"Fish API key round-trips through the Keychain trimmed");
+    FCheck(DARSetFishAPIKey(@" test-key ") && [DARFishAPIKey() isEqual:@"test-key"],@"Fish API key round-trips through local storage trimmed");
     DARSetFishAPIKey(nil);
-    FCheck(DARFishAPIKey()==nil,@"Fish API key clears from the Keychain");
+    FCheck(DARFishAPIKey()==nil,@"Fish API key clears from local storage");
     UIViewController *tts=[[NSClassFromString(@"DARTtsController") alloc] init];
     [tts loadViewIfNeeded];
     UITextView *textView=DARGet(tts,@"textView");
