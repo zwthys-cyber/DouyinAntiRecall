@@ -65,6 +65,7 @@ void DARToast(NSString *message) {
 - (void)deleteFiles:(NSArray<NSURL *> *)files;
 - (void)playFile:(NSURL *)file;
 - (void)prepareFileForComment:(NSURL *)file;
+- (void)prepareFileForIM:(NSURL *)file;
 - (void)beginPreparingFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration;
 @end
 @implementation DARLibraryController
@@ -222,19 +223,27 @@ void DARToast(NSString *message) {
     [choice addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:choice animated:YES completion:nil];
 }
+- (void)prepareFileForIM:(NSURL *)file {
+    if(self.preparingFile){DARToast(@"音频正在准备，请稍候");return;}
+    if(!DAROptionEnabled(DAROptionIMAudio))DARSetOption(DAROptionIMAudio,YES);
+    [self beginPreparingFile:file maxDuration:0 target:DARPendingTargetIM];
+}
 - (void)beginPreparingFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration {
+    [self beginPreparingFile:file maxDuration:maxDuration target:DARPendingTargetComment];
+}
+- (void)beginPreparingFile:(NSURL *)file maxDuration:(NSTimeInterval)maxDuration target:(DARPendingTarget)target {
     if(self.preparingFile){DARToast(@"音频正在准备，请稍候");return;}
     [self.player stop]; self.playingFile=nil;
     self.preparingFile=file; NSUInteger generation=++self.prepareGeneration;
     self.navigationItem.prompt=@"正在准备音频…"; [self.tableView reloadData];
     __weak typeof(self) weakSelf=self;
-    [DARAudioLibrary.shared prepareFile:file maxDuration:maxDuration completion:^(NSError *error){
+    [DARAudioLibrary.shared prepareFile:file maxDuration:maxDuration useFileDuration:(target==DARPendingTargetIM || maxDuration>0) target:target completion:^(NSError *error){
         DARLibraryController *self=weakSelf;
         if(!self || generation!=self.prepareGeneration)return;
         self.preparingFile=nil; self.navigationItem.prompt=nil; [self reload];
         if(error){DARToast(error.localizedDescription);return;}
-        if(!self.view.window || self.presentedViewController){DARToast(@"下一条评论音频已准备，回评论区手动录音松开发送");return;}
-        NSString *instructions=maxDuration>0?@"已准备最长 29.5 秒的发送副本，并使用副本实际时长。返回评论区手动录音后松开。原文件未修改；仅替换下一次评论语音，5 分钟内有效。":@"返回评论区手动录音后松开。完整音频按现有时长开关处理；长音频仍可能发送失败。仅替换下一次评论语音，5 分钟内有效。";
+        if(!self.view.window || self.presentedViewController){DARToast(target==DARPendingTargetIM?@"下一条私信音频已准备，回私信按住语音按钮松开发送":@"下一条评论音频已准备，回评论区手动录音松开发送");return;}
+        NSString *instructions=target==DARPendingTargetIM?@"返回私信聊天，按住原生语音按钮约 1 秒松开。仅替换下一次私信语音，5 分钟内有效。":(maxDuration>0?@"已准备最长 29.5 秒的发送副本，并使用副本实际时长。返回评论区手动录音后松开。原文件未修改；仅替换下一次评论语音，5 分钟内有效。":@"返回评论区手动录音后松开。完整音频按现有时长开关处理；长音频仍可能发送失败。仅替换下一次评论语音，5 分钟内有效。");
         UIAlertController *ready=[UIAlertController alertControllerWithTitle:@"音频已准备" message:instructions preferredStyle:UIAlertControllerStyleAlert];
         [ready addAction:[UIAlertAction actionWithTitle:@"完成" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){[self close];}]];
         [self presentViewController:ready animated:YES completion:nil];
@@ -279,6 +288,7 @@ void DARToast(NSString *message) {
     UIView *anchor=[tableView cellForRowAtIndexPath:indexPath];
     UIAlertController *actions=[UIAlertController alertControllerWithTitle:file.lastPathComponent message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     [actions addAction:[UIAlertAction actionWithTitle:@"试听" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){[self playFile:file];}]];
+    [actions addAction:[UIAlertAction actionWithTitle:@"用于下一条私信语音" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){[self prepareFileForIM:file];}]];
     [actions addAction:[UIAlertAction actionWithTitle:@"用于下一条评论语音" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){[self prepareFileForComment:file];}]];
     [actions addAction:[UIAlertAction actionWithTitle:@"重命名" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){[self renameFile:file];}]];
     [actions addAction:[UIAlertAction actionWithTitle:@"分享" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){[self shareFile:file anchor:anchor];}]];
@@ -325,7 +335,7 @@ void DAROpenAudioLibrary(UIViewController *presenter) {
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return [self.rows[section] count]; }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return @[@"消息",@"视频信息",@"音频",@"图片",@"诊断"][section]; }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return @[@"防撤回处理之后收到的消息；关闭标记会立即隐藏灰色标签。",@"在视频时间旁显示 IP 属地。切换后可滑到下一条视频查看。",@"长按视频可将音乐入库。音频库支持导入、试听、删除和准备下一条评论语音；待发送音频仅使用一次。默认评论时长跟随手动录音，音频内容保留原时长、不截断。奶绿语音用 Fish Audio「明前奶绿」音色把文字转成语音发送到评论区或私信，需要填写自己的 API Key（只存本机，文字只发送给 api.fish.audio）。",@"长按图文视频，选择保存当前原图或整组图片。使用服务端原图链接，有有效拍摄日期时按该日期存入相册；缺失时使用系统默认时间。评论图片开关让原生保存使用原图地址；图片像素本身已有水印无法移除。需允许添加到相册。",@"消息通知修复可申请权限、重新发起推送注册、测试本地提醒；不保证重签身份的远程消息能送达。登录诊断仅保留最近 16 条错误码和处理路径，重启清空。诊断入口位于本设置页，不显示悬浮按钮。\nv0.2.16 · 适配抖音 41.6.0（416027）"][section];
+    return @[@"防撤回处理之后收到的消息；关闭标记会立即隐藏灰色标签。",@"在视频时间旁显示 IP 属地。切换后可滑到下一条视频查看。",@"长按视频可将音乐入库。音频库支持导入、试听、删除和准备下一条评论语音；待发送音频仅使用一次。默认评论时长跟随手动录音，音频内容保留原时长、不截断。奶绿语音用 Fish Audio「明前奶绿」音色把文字转成语音发送到评论区或私信，需要填写自己的 API Key（只存本机，文字只发送给 api.fish.audio）。",@"长按图文视频，选择保存当前原图或整组图片。使用服务端原图链接，有有效拍摄日期时按该日期存入相册；缺失时使用系统默认时间。评论图片开关让原生保存使用原图地址；图片像素本身已有水印无法移除。需允许添加到相册。",@"消息通知修复可申请权限、重新发起推送注册、测试本地提醒；不保证重签身份的远程消息能送达。登录诊断仅保留最近 16 条错误码和处理路径，重启清空。诊断入口位于本设置页，不显示悬浮按钮。\nv0.2.17 · 适配抖音 41.6.0（416027）"][section];
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:@"option"];
@@ -383,6 +393,7 @@ BOOL DARInstallSettingsHooks(void) {
 }
 BOOL DARInstallFeatures(void) {
     BOOL settings=DARInstallSettingsHooks(), ip=DARInstallIPHooks(), menu=DARInstallMenuHooks(), audio=DARInstallAudioHooks(), commentImages=DARInstallCommentImageHooks();
+    (void)DARInstallIMEntryHooks();
     (void)DARInstallLoginDiagnostics();
     (void)DARInstallPushBindingObservers();
     return settings&&ip&&menu&&audio&&commentImages;

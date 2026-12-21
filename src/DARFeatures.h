@@ -17,6 +17,7 @@ FOUNDATION_EXPORT BOOL DARInstallIPHooks(void);
 FOUNDATION_EXPORT BOOL DARInstallMenuHooks(void);
 FOUNDATION_EXPORT BOOL DARInstallCommentImageHooks(void);
 FOUNDATION_EXPORT BOOL DARInstallAudioHooks(void);
+FOUNDATION_EXPORT BOOL DARInstallIMEntryHooks(void);
 FOUNDATION_EXPORT BOOL DARInstallSettingsHooks(void);
 FOUNDATION_EXPORT void DARSaveImages(id model, BOOL all);
 FOUNDATION_EXPORT void DARSaveAudioFromModel(id model);
