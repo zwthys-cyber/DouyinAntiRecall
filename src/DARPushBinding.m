@@ -1,4 +1,5 @@
 #import "DARPushBinding.h"
+#import "DARHostCompatibility.h"
 #import "DARRuntime.h"
 #import <objc/message.h>
 #include <string.h>
@@ -37,10 +38,7 @@ static BOOL DARPushHostCompatible(void) {
 #ifdef DAR_TESTING
     return YES;
 #else
-    NSBundle *bundle=NSBundle.mainBundle;
-    return [bundle.bundleIdentifier isEqual:@"com.ss.iphone.ugc.Aweme"] &&
-        [[bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] isEqual:@"41.6.0"] &&
-        [[bundle objectForInfoDictionaryKey:@"CFBundleVersion"] isEqual:@"416027"];
+    return DARHostBuildIsSupported(NSBundle.mainBundle);
 #endif
 }
 BOOL DARInstallPushBindingObservers(void) {

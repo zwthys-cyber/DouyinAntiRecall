@@ -1,11 +1,11 @@
-抖音防撤回插件安装说明（v0.2.6 实验版）
+抖音防撤回插件安装说明
 
-目标：抖音 41.2.0（412021），原始包标识 com.ss.iphone.ugc.Aweme；iOS 17.0。
+目标：抖音 41.6.0（416027）或 41.7.0（417015），原始包标识 com.ss.iphone.ugc.Aweme；iOS 17.0。
 版本或构建号不同会自动停用功能 hook，不能直接用于其他抖音版本；诊断版仍显示只读的版本/加载状态入口。
 
-1. 在 GitHub Releases 的 v0.2.6 页面下载 DouyinAntiRecall.dylib，或在 Actions 成功运行页面下载 ZIP 产物。
+1. 从对应版本的 GitHub Release 下载 DouyinAntiRecall.dylib，或在该版本的 Actions 成功运行页面下载 ZIP 产物。
 2. 解压，找到 DouyinAntiRecall.dylib。可用 SHA256SUMS 对照校验文件。
-3. 在设备上用 TrollStore 安装自己已有的 41.2.0 解密安装包。
+3. 在设备上用 TrollStore 安装自己已有的对应版本安装包。
    原始 ZIP 若顶层为 Payload，可保留 ZIP 原件，复制一份改名 .ipa 后交给 TrollStore。
    本仓库不提供或上传抖音安装包。
 4. 完全退出抖音。在 TrollFools 选择这个抖音，导入 DouyinAntiRecall.dylib 并完成注入。

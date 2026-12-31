@@ -34,7 +34,7 @@ jobs:
           cp third_party/Aweme-MIT-LICENSE.txt build/THIRD_PARTY_LICENSES.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: DouyinAntiRecall-41.2.0-arm64
+          name: DouyinAntiRecall-41.6.0-41.7.0-arm64
           path: |
             build/DouyinAntiRecall.dylib
             build/SHA256SUMS

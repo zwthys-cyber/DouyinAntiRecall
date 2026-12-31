@@ -1,6 +1,6 @@
 # DouyinAntiRecall · 抖音增强
 
-适配 **抖音 41.2.0（412021）/ iOS 17.0 + TrollStore**，通过 TrollFools 注入独立 `DouyinAntiRecall.dylib`。插件不依赖 Substrate、Theos 或额外动态库。
+适配 **抖音 41.6.0（416027）、41.7.0（417015）/ iOS 17.0 + TrollStore**，通过 TrollFools 注入独立 `DouyinAntiRecall.dylib`。插件不依赖 Substrate、Theos 或额外动态库。
 
 v0.2.8 在原有消息防撤回和灰色“已撤回”标签上，加入抖音设置入口、IP 属地、音频库/评论区发送音频、图文原图保存。新版补齐评论图片原图下载、手动评论时长和其他拍摄日期元数据。新增功能的真实抖音界面和发送/相册结果需要设备验收；云端使用与静态接口对应的模拟对象测试。
 

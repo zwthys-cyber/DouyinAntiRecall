@@ -1,5 +1,5 @@
 // The library/one-shot preparation flow is adapted from the MIT Aweme reference.
-// Hooks are limited to comment/IM recording APIs observed in AwemeCore 41.6.0.
+// Hooks are limited to comment/IM recording APIs observed in AwemeCore 41.6.0 and 41.7.0.
 #import "DARAudio.h"
 #import "DARFeatures.h"
 #import "DARRuntime.h"
