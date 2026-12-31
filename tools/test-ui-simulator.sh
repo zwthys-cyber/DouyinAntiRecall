@@ -48,26 +48,35 @@ result = pathlib.Path(container) / 'Library/Caches/badge-result.txt'
 result.unlink(missing_ok=True)
 command = ['xcrun', 'simctl', 'launch', '--terminate-running-process',
            identifier, 'local.douyin.badge-tests']
+status = ''
 with open('build/badge-launch.log', 'w') as launch_log:
-    process = subprocess.Popen(command, stdout=launch_log, stderr=subprocess.STDOUT, text=True)
-    status = ''
+    for attempt in (1, 2):
+        print(f'Launching UIKit test app (attempt {attempt})', flush=True)
+        try:
+            launched = subprocess.run(command, stdout=launch_log, stderr=subprocess.STDOUT,
+                                      text=True, timeout=75)
+        except subprocess.TimeoutExpired:
+            print('simctl launch timed out', flush=True)
+        else:
+            if launched.returncode == 0:
+                # Wait for the first checkpoint before deciding whether launch needs a retry.
+                deadline = time.monotonic() + 45
+                while not result.exists() and time.monotonic() < deadline:
+                    time.sleep(1)
+        if result.exists():
+            break
+        if attempt == 1:
+            print('No startup checkpoint; retrying launch', flush=True)
+
     deadline = time.monotonic() + 240
-    while time.monotonic() < deadline:
-        current = result.read_text() if result.exists() else ''
+    while result.exists() and time.monotonic() < deadline:
+        current = result.read_text()
         if current != status:
             status = current
             print(status, flush=True)
         if status.startswith(('PASS:', 'FAIL:')):
             break
-        if process.poll() not in (None, 0):
-            break
         time.sleep(2)
-    if process.poll() is None:
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
 print(pathlib.Path('build/badge-launch.log').read_text())
 pathlib.Path('build/badge-ui-tests.log').write_text(status)
 if not status.startswith('PASS: UIKit badge placement'):

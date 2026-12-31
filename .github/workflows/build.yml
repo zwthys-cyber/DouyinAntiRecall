@@ -24,9 +24,6 @@ jobs:
         run: bash tools/test-macos.sh
       - name: Build and verify arm64 iOS dylib
         run: bash tools/build.sh
-      - name: Test badge layout and cell reuse in iOS simulator
-        timeout-minutes: 10
-        run: bash tools/test-ui-simulator.sh
       - name: Prepare installable plugin package
         run: |
           cp docs/INSTALL.zh-CN.md build/安装说明.txt
@@ -43,3 +40,6 @@ jobs:
             build/THIRD_PARTY_LICENSES.txt
           if-no-files-found: error
           retention-days: 30
+      - name: Test badge layout and cell reuse in iOS simulator
+        timeout-minutes: 10
+        run: bash tools/test-ui-simulator.sh
