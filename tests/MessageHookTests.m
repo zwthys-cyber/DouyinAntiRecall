@@ -3,6 +3,7 @@
 #import "DARCache.h"
 #import "DARBadge.h"
 #import "DAROptions.h"
+#import "DARHostCompatibility.h"
 extern BOOL DARInstallForTesting(void);
 
 static void Check(BOOL condition, NSString *message) {
@@ -59,6 +60,11 @@ static TestModel *Model(NSString *identifier, long long sender, NSDictionary *ex
 }
 int main(void) {
     @autoreleasepool {
+        Check(DARHostIdentifierIsSupported(@"com.ss.iphone.ugc.Aweme"), @"original host identifier");
+        Check(DARHostIdentifierIsSupported(@"com.ss.iphone.ugc.Aweme.ABCDE12345"), @"SideInstaller team suffix");
+        Check(!DARHostIdentifierIsSupported(@"com.ss.iphone.ugc.Aweme.ABCDE12345.Share"), @"extension is not the host");
+        Check(!DARHostIdentifierIsSupported(@"com.ss.iphone.ugc.Aweme.123"), @"invalid team suffix");
+        Check(!DARHostIdentifierIsSupported(@"com.example.other.ABCDE12345"), @"unrelated app is not the host");
         DARSetOption(DAROptionAntiRecall,YES); DARSetOption(DAROptionBadge,YES);
         Check(DARInstallForTesting(), @"hook installs");
         Check(DARInstallForTesting(), @"repeated installation is idempotent");

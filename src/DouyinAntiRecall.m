@@ -176,7 +176,7 @@ BOOL DARInstallForTesting(void) {
 __attribute__((constructor)) static void DARInitialize(void) {
     @autoreleasepool {
         NSBundle *bundle = NSBundle.mainBundle;
-        if (![bundle.bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"]) return;
+        if (!DARHostIdentifierIsSupported(bundle.bundleIdentifier)) return;
         DARLog = os_log_create("local.douyin.antirecall", "plugin");
         BOOL compatible = DARHostBuildIsSupported(bundle);
         DARStartLoginDiagnostics(compatible);
