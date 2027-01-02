@@ -229,6 +229,22 @@ static UIButton *FindLoginDiagnosticsButton(void) {
 @end
 @implementation AWECommentAudioModel
 @end
+@interface FeatureVoiceComment : NSObject
+@property(nonatomic, strong) AWECommentAudioModel *audioModel;
+@end
+@implementation FeatureVoiceComment
+@end
+
+@interface AWECommentListAudioPlayerController : NSObject
+@property(nonatomic) NSUInteger playCalls;
+- (void)playAudioWithCommentModel:(FeatureVoiceComment *)comment startTime:(double)startTime audioEffectExternInfo:(id)effects;
+@end
+@implementation AWECommentListAudioPlayerController
+- (void)playAudioWithCommentModel:(__unused FeatureVoiceComment *)comment startTime:(__unused double)startTime audioEffectExternInfo:(__unused id)effects {
+    self.playCalls++;
+}
+@end
+
 @interface FeatureAudioInput : AWECommentAudioModel
 @end
 @implementation FeatureAudioInput
@@ -388,6 +404,18 @@ static void TestSettingsIPMenus(void) {
     RegisterModernUploader();
     FCheck(DARInstallFeatures(),@"all new feature hooks match observed ABI and install");
     FCheck(DARInstallFeatures(),@"feature hook installation is idempotent");
+    DARSaveLastPlayedCommentAudio(^(NSError *error) {
+        FCheck([error.localizedDescription containsString:@"先播放"], @"saving requires an observed voice comment");
+    });
+    FeatureVoiceComment *voiceComment = [FeatureVoiceComment new];
+    voiceComment.audioModel = [AWECommentAudioModel new];
+    voiceComment.audioModel.audioFilePath = @"https://example.test/voice.m4a";
+    AWECommentListAudioPlayerController *commentPlayer = [AWECommentListAudioPlayerController new];
+    [commentPlayer playAudioWithCommentModel:voiceComment startTime:0 audioEffectExternInfo:nil];
+    FCheck(commentPlayer.playCalls == 1, @"audio observation preserves native playback");
+    DARSaveLastPlayedCommentAudio(^(NSError *error) {
+        FCheck([error.localizedDescription containsString:@"没有可读取"], @"a remote source is not imported as a local audio file");
+    });
     AWECommentImageModel *commentImage=[AWECommentImageModel new];
     FeatureImageURL *origin=[FeatureImageURL new];origin.originURLList=@[@"https://example.test/comment-original.jpg"];
     FeatureImageURL *watermarked=[FeatureImageURL new];watermarked.originURLList=@[@"https://example.test/comment-watermarked.jpg"];
