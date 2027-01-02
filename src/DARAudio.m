@@ -1,5 +1,5 @@
 // The library/one-shot preparation flow is adapted from the MIT Aweme reference.
-// Hooks are limited to comment/IM recording APIs observed in AwemeCore 41.6.0 and 41.7.0.
+// Recording and playback hooks target known AwemeCore interfaces.
 #import "DARAudio.h"
 #import "DARFeatures.h"
 #import "DARRuntime.h"
@@ -285,12 +285,68 @@ static void DARIMSend(id self,SEL selector,NSString *path,id recorder) {
     }
     ((void(*)(id,SEL,id,id))DAROriginalIMSend)(self,selector,path,recorder);
 }
+static IMP DAROriginalCommentPlayback;
+static id DARLastPlayedCommentAudio;
+static BOOL DARCommentPlaybackHookInstalled;
+
+static void DARCommentPlayback(id self, SEL selector, id comment, double startTime, id effects) {
+    id audio = DARGet(comment, @"audioModel");
+    @synchronized (DARAudioLibrary.class) {
+        DARLastPlayedCommentAudio = audio;
+    }
+    ((void (*)(id, SEL, id, double, id))DAROriginalCommentPlayback)(self, selector, comment, startTime, effects);
+}
+
+void DARSaveLastPlayedCommentAudio(void (^completion)(NSError *error)) {
+    id audio;
+    @synchronized (DARAudioLibrary.class) {
+        audio = DARLastPlayedCommentAudio;
+    }
+    if (!audio) {
+        completion(DARError(DARCommentPlaybackHookInstalled ? @"请先播放一条语音评论，再回来保存" : @"当前版本未找到评论语音播放入口"));
+        return;
+    }
+
+    NSString *path = DARGet(audio, @"audioFilePath");
+    NSURL *source = nil;
+    if ([path isKindOfClass:NSString.class] && path.isAbsolutePath) {
+        source = [NSURL fileURLWithPath:path];
+    } else if ([path isKindOfClass:NSString.class] && [path hasPrefix:@"file://"]) {
+        source = [NSURL URLWithString:path];
+    }
+    NSString *sandbox = [NSURL fileURLWithPath:NSHomeDirectory()].URLByResolvingSymlinksInPath.path;
+    source = source.URLByResolvingSymlinksInPath;
+    if (!source.isFileURL || ![source.path hasPrefix:[sandbox stringByAppendingString:@"/"]]) {
+        completion(DARError(@"这条语音没有可读取的本地文件"));
+        return;
+    }
+
+    long long expectedMilliseconds = DARNumber(audio, @"duration");
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSError *error = nil;
+        NSNumber *regular = nil;
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:source options:nil];
+        double seconds = CMTimeGetSeconds(asset.duration);
+        if (![source getResourceValue:&regular forKey:NSURLIsRegularFileKey error:NULL] ||
+            !regular.boolValue || !isfinite(seconds) || seconds <= 0 ||
+            (expectedMilliseconds > 0 && seconds + 0.25 < expectedMilliseconds / 1000.0)) {
+            error = DARError(@"未找到完整的本地音频，请播放完这条语音后再试");
+        } else {
+            [DARAudioLibrary.shared importFile:source name:@"评论语音" error:&error];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(error); });
+    });
+}
+
 BOOL DARInstallAudioHooks(void) {
     BOOL a=DARHook(NSClassFromString(@"AWECommentAudioRecorderController"),@"audioRecorderDidFinishRecording:success:error:",(IMP)DARCommentFinish,&DAROriginalCommentFinish,"v",5);
     BOOL b=DARHook(NSClassFromString(@"AWECommentAudioUploadManager"),@"startUploadAudioWithFilePath:",(IMP)DARCommentUpload,&DAROriginalCommentUpload,"v",3);
     BOOL c=DARHook(NSClassFromString(@"_TtC31AWECommentMediaManagerSwiftImpl27CommentMediaUploaderManager"),@"audioUploader:",(IMP)DARModernCommentUploader,&DAROriginalModernCommentUploader,"@",3);
     BOOL d=DARHook(NSClassFromString(@"AWEIMAudioRecordController"),@"audioRecorderDidFinishRecording:success:action:error:",(IMP)DARIMFinish,&DAROriginalIMFinish,"v",6);
     BOOL e=DARHook(NSClassFromString(@"AWEIMAudioRecordController"),@"sendRecordMessageIfNeededWithFilePath:audioRecorder:",(IMP)DARIMSend,&DAROriginalIMSend,"v",4);
-    return a&&b&&c&&d&&e;
+    DARCommentPlaybackHookInstalled = DARHook(NSClassFromString(@"AWECommentListAudioPlayerController"),
+        @"playAudioWithCommentModel:startTime:audioEffectExternInfo:", (IMP)DARCommentPlayback,
+        &DAROriginalCommentPlayback, "v", 5);
+    return a && b && c && d && e && DARCommentPlaybackHookInstalled;
 }
 #pragma clang diagnostic pop

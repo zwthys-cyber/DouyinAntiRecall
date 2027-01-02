@@ -326,6 +326,7 @@ void DAROpenAudioLibrary(UIViewController *presenter) {
     @[@[@"消息防撤回",DAROptionAntiRecall],@[@"显示已撤回标记",DAROptionBadge]],
     @[@[@"显示 IP 属地",DAROptionIP]],
     @[@[@"视频音频入库",DAROptionAudioLibrary],@[@"评论区发送库内音频",DAROptionCommentAudio],@[@"私信发送库内音频",DAROptionIMAudio],@[@"评论时长跟随手动录音",DAROptionManualAudioDuration],@[@"打开音频助手",@"library"],
+      @[@"保存最近播放的评论语音",@"saveCommentAudio"],
       @[@"奶绿语音（文字转语音）",@"tts"],
       @[DARFishAPIKey().length?@"Fish Audio API Key（已设置）":@"Fish Audio API Key（未设置）",@"fishkey"],
       @[[DARFishVoiceID() isEqual:DARDefaultFishVoiceID]?@"音色模型（明前奶绿）":@"音色模型（自定义）",@"fishvoice"]],
@@ -341,7 +342,7 @@ void DAROpenAudioLibrary(UIViewController *presenter) {
     UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:@"option"];
     if(!cell)cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"option"];
     NSArray *row=self.rows[indexPath.section][indexPath.row]; cell.textLabel.text=row[0];
-    if([row[1] isEqual:@"library"] || [row[1] isEqual:@"tts"] || [row[1] isEqual:@"fishkey"] || [row[1] isEqual:@"fishvoice"] || [row[1] isEqual:@"diagnostics"] || [row[1] isEqual:@"notifications"]) {cell.accessoryView=nil;cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;cell.selectionStyle=UITableViewCellSelectionStyleDefault;}
+    if([row[1] isEqual:@"library"] || [row[1] isEqual:@"saveCommentAudio"] || [row[1] isEqual:@"tts"] || [row[1] isEqual:@"fishkey"] || [row[1] isEqual:@"fishvoice"] || [row[1] isEqual:@"diagnostics"] || [row[1] isEqual:@"notifications"]) {cell.accessoryView=nil;cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;cell.selectionStyle=UITableViewCellSelectionStyleDefault;}
     else {
         cell.accessoryType=UITableViewCellAccessoryNone; cell.selectionStyle=UITableViewCellSelectionStyleNone;
         UISwitch *toggle=[UISwitch new]; toggle.accessibilityIdentifier=row[1]; toggle.on=DAROptionEnabled(row[1]);
@@ -352,6 +353,11 @@ void DAROpenAudioLibrary(UIViewController *presenter) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"library"])DAROpenAudioLibrary(self);
+    else if ([self.rows[indexPath.section][indexPath.row][1] isEqual:@"saveCommentAudio"]) {
+        DARSaveLastPlayedCommentAudio(^(NSError *error) {
+            DARToast(error ? error.localizedDescription : @"评论语音已保存到音频库");
+        });
+    }
     else if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"tts"])DAROpenTextToSpeech(self);
     else if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"fishkey"]){__weak typeof(self) weakSelf=self;DARPromptFishAPIKey(self,^{[weakSelf.tableView reloadData];});}
     else if([self.rows[indexPath.section][indexPath.row][1] isEqual:@"fishvoice"]){__weak typeof(self) weakSelf=self;DARPromptFishVoiceID(self,^{[weakSelf.tableView reloadData];});}

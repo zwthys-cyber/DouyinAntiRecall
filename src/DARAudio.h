@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <AVFoundation/AVFoundation.h>
 FOUNDATION_EXPORT NSString *DARAudioExtensionForDownload(NSURL *url, NSString *MIMEType);
+FOUNDATION_EXPORT void DARSaveLastPlayedCommentAudio(void (^completion)(NSError *error));
 typedef NS_ENUM(NSInteger, DARPendingTarget) { DARPendingTargetComment, DARPendingTargetIM };
 @interface DARAudioLibrary : NSObject
 + (instancetype)shared;

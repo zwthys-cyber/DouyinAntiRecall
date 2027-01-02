@@ -404,7 +404,7 @@ static void TestSettingsIPMenus(void) {
     FCheck(DARAugmentSettingsSections(sections,settings).count==1,@"settings entry is not duplicated");
     UITableViewController *plugin=[[NSClassFromString(@"DARSettingsController") alloc] init];[plugin loadViewIfNeeded];
     FCheck([plugin numberOfSectionsInTableView:plugin.tableView]==5,@"plugin settings groups cover features and login diagnostics");
-    NSArray *rowCounts=@[@2,@1,@8,@2,@2];
+    NSArray *rowCounts=@[@2,@1,@9,@2,@2];
     for(NSUInteger section=0;section<5;section++)FCheck([plugin tableView:plugin.tableView numberOfRowsInSection:section]==[rowCounts[section] integerValue],@"settings includes all individual switches and audio-library entry");
     UITableViewCell *diagnostics=[plugin tableView:plugin.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:4]];
     FCheck([diagnostics.textLabel.text isEqual:@"查看登录诊断"] && diagnostics.accessoryType==UITableViewCellAccessoryDisclosureIndicator,@"login diagnostics remain accessible through plugin settings");
